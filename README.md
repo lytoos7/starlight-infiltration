@@ -8,9 +8,27 @@ Starlight Infiltration is an original top-down 2D stealth game set in a dark sta
 
 ## Run it
 
+Requires Node.js 22+ (runs `.ts` directly, no build step, no dependencies).
+
+Play locally:
+
 ```sh
-node main.ts
+node serve.ts
+# open http://127.0.0.1:8080/  (set PORT to change the port)
 ```
+
+`node main.ts` is the make.fun hand-in script: it copies `game/` and
+`screenshots/` into the output directory (`MAKEFUN_OUTPUT_DIR`, default
+`/output`), writes `dossier.json` via `vendor/makefun-game.ts`, and exits.
+For a local hand-in check: `MAKEFUN_OUTPUT_DIR=./out node main.ts`.
+
+## How to play
+
+WASD / arrow keys move, hold Shift to sneak (slower, shorter guard vision
+range), R restarts. Evade the four guards' wall-clipped vision cones, steal
+the Star Core at the centre, optionally grab the three golden data shards,
+then escape through the green exit gate on the right wall. Touching a guard
+or filling the alarm meter gets you caught and sent back to the start pad.
 
 ---
 
