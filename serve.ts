@@ -35,6 +35,11 @@ const server = http.createServer((req, res) => {
     res.end('400 Bad Request');
     return;
   }
+  if (urlPath.includes('\0')) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('400 Bad Request');
+    return;
+  }
   if (urlPath === '/') urlPath = '/index.html';
 
   const filePath = path.resolve(PUBLIC_DIR, '.' + urlPath);
@@ -54,13 +59,21 @@ const server = http.createServer((req, res) => {
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
-    res.writeHead(200, { 'Content-Type': contentType });
     const stream = fs.createReadStream(filePath);
     stream.on('error', () => {
-      if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end('500 Internal Server Error');
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('500 Internal Server Error');
+      } else {
+        res.destroy();
+      }
     });
-    stream.pipe(res);
+    // Send headers only once the file is actually open, so an open failure
+    // can still be reported as a clean 500 instead of a truncated 200.
+    stream.on('open', () => {
+      res.writeHead(200, { 'Content-Type': contentType });
+      stream.pipe(res);
+    });
   });
 });
 

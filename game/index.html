@@ -14,7 +14,7 @@
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      overflow: hidden;
+      overflow: auto;
     }
     header {
       margin-bottom: 10px;
@@ -230,8 +230,9 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 window.addEventListener('blur', () => { keys = {}; });
 
-document.getElementById('btn-restart').addEventListener('click', () => {
+document.getElementById('btn-restart').addEventListener('click', e => {
   resetGame(true);
+  e.currentTarget.blur(); // keep Space/Enter from re-triggering restart during play
 });
 
 // --- MAP & OBSTACLES ---
@@ -314,6 +315,7 @@ let gameTime = 0;
 let gameWon = false;
 let gameStarted = false;
 let warningTickTimer = 0;
+let respawnGrace = 0; // seconds after a caught-respawn during which detection cannot fill the alarm
 
 function resetGame(fullReset = false) {
   player.x = 85;
@@ -321,11 +323,12 @@ function resetGame(fullReset = false) {
   alarmMeter = 0;
   warningTickTimer = 0;
   keys = {};
+  // Guard 3 patrols past the Start Pad, so a caught player respawning there
+  // gets a short safe window instead of being re-detected inside its cone.
+  respawnGrace = fullReset ? 0 : 1.5;
   if (fullReset) {
     guards = freshGuards();
     starCore.angle = 0;
-  }
-  if (fullReset) {
     shards.forEach(s => s.collected = false);
     shardsCollected = 0;
     starCore.collected = false;
@@ -424,6 +427,7 @@ let lastTime = performance.now();
 
 function update(timestamp) {
   let dt = (timestamp - lastTime) / 1000;
+  if (!Number.isFinite(dt) || dt < 0) dt = 0;
   if (dt > 0.1) dt = 0.1;
   lastTime = timestamp;
 
@@ -473,8 +477,11 @@ function update(timestamp) {
   player.x = Math.max(player.radius + 20, Math.min(CONFIG.width - player.radius - 20, player.x));
   player.y = Math.max(player.radius + 20, Math.min(CONFIG.height - player.radius - 20, player.y));
 
-  // Update Guards
-  for (let g of guards) {
+  if (respawnGrace > 0) respawnGrace = Math.max(0, respawnGrace - dt);
+
+  // Update Guards — patrols hold still until the player first moves, so
+  // Guard 3 cannot camp the Start Pad before the run has even begun.
+  for (let g of gameStarted ? guards : []) {
     if (g.pauseTimer > 0) {
       g.pauseTimer -= dt;
       continue;
@@ -533,11 +540,13 @@ function update(timestamp) {
     }
   }
 
-  // Vision Cone Detection & Alarm Meter
+  // Vision Cone Detection & Alarm Meter — inactive before the first move
+  // and during the post-respawn grace window at the Start Pad.
   let visionRange = isSneaking ? CONFIG.sneakVisionRange : CONFIG.normalVisionRange;
   let playerDetected = false;
+  const detectionActive = gameStarted && respawnGrace <= 0;
 
-  for (let g of guards) {
+  for (let g of detectionActive ? guards : []) {
     let pDist = Math.hypot(player.x - g.x, player.y - g.y);
     if (pDist < player.radius + g.radius) { playerDetected = true; alarmMeter = 100; }
     if (pDist <= visionRange) {
